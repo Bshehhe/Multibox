@@ -21,6 +21,11 @@ Multibox/
 └── README.md
 ```
 
+## Migration progress
+
+- Cleaner TUI: core application files, installer scripts, Docker files, CI workflow, safety test, logo, README, and MIT license copied into `linux/cleaner-tui/`. Full source-tree audit is still pending.
+- WantMatch: the original repository currently has no source files to migrate. Its Android location is reserved.
+
 ## Licenses
 
 Licensing is handled per application. Cleaner TUI currently uses the MIT License in its original repository. The Android application does not yet have a confirmed license.

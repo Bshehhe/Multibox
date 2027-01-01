@@ -6,7 +6,7 @@ Multibox is a collection of independent applications maintained in one repositor
 
 | Application | Platform | Status |
 | --- | --- | --- |
-| Cleaner TUI | Linux | Migrated; source-tree audit pending |
+| Cleaner TUI | Linux | Source files migrated and verified; installation/update migration pending |
 | WantMatch | Android | Migrated; debug build verified |
 
 Applications remain independent products with separate features, dependencies, interfaces, and release cycles.
@@ -19,7 +19,7 @@ Applications remain independent products with separate features, dependencies, i
 
 ## Migration progress
 
-- Cleaner TUI: migrated; full source-tree audit remains pending.
+- Cleaner TUI: all 20 source files are present; the 14 files originally copied were checked byte-for-byte against the source repository. Monorepo-aware GitHub Actions workflows are in the root `.github/workflows/`. Installer and updater migration remains pending.
 - WantMatch: migrated; tournament modes and JSON import implemented; debug APK build verified.
 
 ## Licensing

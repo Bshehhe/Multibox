@@ -1,0 +1,41 @@
+name: Cleaner TUI CI
+on:
+  push:
+    branches: [main]
+    paths:
+      - "linux/cleaner-tui/**"
+      - ".github/workflows/cleaner-tui-ci.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "linux/cleaner-tui/**"
+      - ".github/workflows/cleaner-tui-ci.yml"
+  workflow_dispatch:
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install dependencies
+        working-directory: linux/cleaner-tui
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Compile Python
+        working-directory: linux/cleaner-tui
+        run: python -m compileall -q main.py tests
+      - name: Run safety tests
+        working-directory: linux/cleaner-tui
+        run: python -m unittest discover -s tests -v
+      - name: Check shell syntax
+        working-directory: linux/cleaner-tui
+        run: bash -n install.sh launch.sh update.sh uninstall.sh packaging/build-deb.sh docker/launch.sh docker/update.sh docker/uninstall.sh

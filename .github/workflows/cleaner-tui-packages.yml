@@ -1,0 +1,98 @@
+name: Cleaner TUI Packages
+on:
+  push:
+    branches: [main]
+    paths:
+      - "linux/cleaner-tui/**"
+      - ".github/workflows/cleaner-tui-packages.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "linux/cleaner-tui/**"
+      - ".github/workflows/cleaner-tui-packages.yml"
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  deb:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build Debian package
+        working-directory: linux/cleaner-tui
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dpkg-dev
+          if [[ "$GITHUB_EVENT_NAME" == "release" ]]; then
+            VERSION="${GITHUB_REF_NAME#cleaner-tui-v}"
+          else
+            VERSION="0.1.0~${GITHUB_RUN_NUMBER}"
+          fi
+          echo "PACKAGE_VERSION=$VERSION" >> "$GITHUB_ENV"
+          bash packaging/build-deb.sh "$VERSION"
+      - name: Validate Debian package
+        working-directory: linux/cleaner-tui
+        run: |
+          dpkg-deb --info "dist/cleaner-tui_${PACKAGE_VERSION}_all.deb"
+          dpkg-deb --contents "dist/cleaner-tui_${PACKAGE_VERSION}_all.deb"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cleaner-tui-deb
+          path: linux/cleaner-tui/dist/*.deb
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Docker image
+        working-directory: linux/cleaner-tui
+        run: docker build --tag cleaner-tui:test .
+      - name: Check image metadata
+        run: docker image inspect cleaner-tui:test
+  release-deb:
+    if: github.event_name == "release" && startsWith(github.event.release.tag_name, "cleaner-tui-v")
+    needs: [deb]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cleaner-tui-deb
+          path: linux/cleaner-tui/dist
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: linux/cleaner-tui/dist/*.deb
+  publish-docker:
+    if: github.event_name == "release" && startsWith(github.event.release.tag_name, "cleaner-tui-v")
+    needs: [deb, docker]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set lowercase image name
+        run: echo "IMAGE_NAME=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/cleaner-tui" >> "$GITHUB_ENV"
+      - name: Set release version
+        run: echo "VERSION=${GITHUB_REF_NAME#cleaner-tui-v}" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./linux/cleaner-tui
+          push: true
+          tags: |
+            ${{ env.IMAGE_NAME }}:latest
+            ${{ env.IMAGE_NAME }}:${{ env.VERSION }}

@@ -2,29 +2,38 @@
 
 Last updated: 2027-01-01
 
-## Cleaner TUI
-
-Copied from `Bshehhe/cleaner-tui` into `linux/cleaner-tui/`.
-
-The copied installer and README still refer to the original repository. This is intentional until installation and update behavior is redesigned and tested.
-
-This remains a partial migration. The complete source repository file tree still needs to be audited and compared.
-
 ## WantMatch
 
-Migrated the Android project from the local `~/WantMatch` working copy into `android/WantMatch/`.
+Migrated into `android/WantMatch/`.
 
-- Source code and Gradle wrapper copied.
-- Local Git metadata, build outputs, Gradle caches, and `local.properties` excluded.
-- Debug APK build verified successfully from the monorepo.
-- Original `Bshehhe/WantMatch` repository and local working copy remain unchanged.
-- No project-specific LICENSE file was present. Licensing must be decided before publishing a release.
+- Android source code and Gradle wrapper are present.
+- Local Git metadata, build outputs, Gradle caches, and local.properties are excluded.
+- Classic, quick, and custom tournament modes are implemented.
+- Randomized pairings and automatic byes are supported.
+- Tournament progress and decisions are persisted.
+- Undo and tournament results are implemented.
+- JSON product import is implemented.
+- Debug APK build verified successfully.
+- Changes pushed to Bshehhe/Multibox on main.
+- Original Bshehhe/WantMatch repository remains untouched.
+- Project-specific license has not been confirmed.
 
-The migration still needs a source-file comparison and final review before it is considered complete.
+Remaining:
+- Compare migrated source with the original project.
+- Test tournament modes and JSON import on a device.
+- Decide the application license before publishing a release.
+
+## Cleaner TUI
+
+Copied from Bshehhe/cleaner-tui into `linux/cleaner-tui/`.
+
+- Application files, scripts, Docker files, logo, README, and MIT license are present.
+- Installer and updater still refer to the original repository.
+- Full source-tree comparison and installation/update testing remain pending.
 
 ## Safety rules
 
-- Keep original repositories unchanged until migration is fully checked.
-- Do not archive or delete either original repository yet.
-- Do not add a root license that overrides per-application licenses.
-- Check third-party notices and dependencies before publishing a combined release.
+- Keep original repositories unchanged until migration checks are complete.
+- Do not archive or delete original repositories yet.
+- Do not add a root license overriding application licenses.
+- Review third-party notices and dependencies before publishing.

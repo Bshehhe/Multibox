@@ -1,15 +1,20 @@
 # WantMatch (Android)
 
-WantMatch helps compare purchase options using single-elimination tournaments.
+WantMatch helps compare purchase options using product tournaments.
 
 ## Features
 
 - Local product list with add, edit, and delete.
-- Single-elimination tournament using every product in the list.
-- Automatic byes when the number of products is not a power of two.
-- Saved active tournament, bracket, decisions, and champion.
+- Classic single-elimination tournament.
+- Quick tournament with one round.
+- Custom tournament with a chosen number of rounds.
+- Randomized pairings in quick and custom modes.
+- Automatic byes for odd participant counts.
+- Saved tournament progress and decisions.
 - Undo the most recent tournament choice.
+- Results with a champion or multiple finalists.
 - Match history and win/loss statistics.
+- Import products from a JSON file.
 - Light, dark, and system themes.
 - Local persistence through SharedPreferences.
 - No account or server required.

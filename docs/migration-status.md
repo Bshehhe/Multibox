@@ -34,6 +34,9 @@ Migrated from `Bshehhe/cleaner-tui` into `linux/cleaner-tui/`.
 - Two monorepo-aware workflows were added at the repository root: `.github/workflows/cleaner-tui-ci.yml` and `.github/workflows/cleaner-tui-packages.yml`.
 - Original `Bshehhe/cleaner-tui` repository has not been modified.
 - The source installer and updater still target the original repository.
+- Local Debian package build verified: `cleaner-tui_0.1.0~local1_all.deb` was generated and inspected with `dpkg-deb`.
+- Local Docker image build verified; imports and `CleanerApp` initialization passed, container ran as UID `10001`, TUI opened, and process exited with code `0`.
+- These local checks do not yet verify installation of the Debian package or access to host files through Docker bind mounts.
 
 Remaining:
 - Run and inspect the new CI workflow results.

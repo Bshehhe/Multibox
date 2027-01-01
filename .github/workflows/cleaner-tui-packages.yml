@@ -1,17 +1,13 @@
 name: Cleaner TUI Packages
 on:
   push:
-    branches: [main]
-    paths:
-      - "linux/cleaner-tui/**"
-      - ".github/workflows/cleaner-tui-packages.yml"
+    tags:
+      - "cleaner-tui-v*"
   pull_request:
     branches: [main]
     paths:
       - "linux/cleaner-tui/**"
       - ".github/workflows/cleaner-tui-packages.yml"
-  release:
-    types: [published]
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,7 +24,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y dpkg-dev
-          if [[ "$GITHUB_EVENT_NAME" == "release" ]]; then
+          if [[ "$GITHUB_REF" == refs/tags/cleaner-tui-v* ]]; then
             VERSION="${GITHUB_REF_NAME#cleaner-tui-v}"
           else
             VERSION="0.1.0~${GITHUB_RUN_NUMBER}"
@@ -54,7 +50,7 @@ jobs:
       - name: Check image metadata
         run: docker image inspect cleaner-tui:test
   release-deb:
-    if: github.event_name == "release" && startsWith(github.event.release.tag_name, "cleaner-tui-v")
+    if: startsWith(github.ref, "refs/tags/cleaner-tui-v")
     needs: [deb]
     runs-on: ubuntu-latest
     permissions:
@@ -69,7 +65,7 @@ jobs:
         with:
           files: linux/cleaner-tui/dist/*.deb
   publish-docker:
-    if: github.event_name == "release" && startsWith(github.event.release.tag_name, "cleaner-tui-v")
+    if: startsWith(github.ref, "refs/tags/cleaner-tui-v")
     needs: [deb, docker]
     runs-on: ubuntu-latest
     permissions:

@@ -1,0 +1,20 @@
+{
+  "products": [
+    {"name": "Навушники Anker Soundcore Q20i", "price": 2199, "note": "Бездротові, ANC"},
+    {"name": "Навушники JBL Tune 720BT", "price": 1999, "note": "Bluetooth, тривалий час роботи"},
+    {"name": "Миша Logitech G102", "price": 899, "note": "Дротова ігрова миша"},
+    {"name": "Миша Razer DeathAdder Essential", "price": 999, "note": "Ергономічна форма"},
+    {"name": "Клавіатура Redragon Kumara", "price": 1499, "note": "Механічна, компактна"},
+    {"name": "Клавіатура Logitech K380", "price": 1699, "note": "Компактна Bluetooth"},
+    {"name": "Флешка Kingston DataTraveler 128GB", "price": 399, "note": "USB 3.2"},
+    {"name": "Карта пам'яті Samsung EVO Plus 128GB", "price": 549, "note": "microSD"},
+    {"name": "Павербанк Xiaomi 10000mAh", "price": 999, "note": "USB-C"},
+    {"name": "Павербанк Baseus 20000mAh", "price": 1499, "note": "Підвищена ємність"},
+    {"name": "Підставка для ноутбука", "price": 650, "note": "Регульована"},
+    {"name": "USB-C хаб 6-в-1", "price": 1199, "note": "HDMI та USB"},
+    {"name": "Настільна лампа LED", "price": 799, "note": "Регулювання яскравості"},
+    {"name": "Килимок для миші XL", "price": 499, "note": "Великий формат"},
+    {"name": "Колонка JBL Go 4", "price": 1799, "note": "Портативна Bluetooth"},
+    {"name": "Колонка Xiaomi Sound Pocket", "price": 899, "note": "Компактна Bluetooth"}
+  ]
+}

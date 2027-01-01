@@ -1,6 +1,9 @@
 package com.bshehhe.wantmatch
 
 import android.os.Bundle
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -10,6 +13,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -22,6 +27,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -54,13 +60,32 @@ private fun WantMatchApp(repository: WantMatchRepository) {
     var page by remember { mutableStateOf("home") }
     var editingId by remember { mutableStateOf<Long?>(null) }
     var deleteTarget by remember { mutableStateOf<Product?>(null) }
+    var pendingImport by remember { mutableStateOf<List<ImportedProduct>?>(null) }
+    var importError by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val json = context.contentResolver.openInputStream(uri)
+                    ?.bufferedReader(Charsets.UTF_8)
+                    ?.use { it.readText() }
+                    ?: throw IllegalArgumentException("Не вдалося прочитати файл.")
+                pendingImport = ProductJsonImporter.parse(json)
+            } catch (e: Exception) {
+                importError = e.message ?: "Не вдалося імпортувати JSON."
+            }
+        }
+    }
 
     fun persist() = repository.save(AppData(products.toList(), history.toList(), theme, tournament))
 
     fun startOrResumeTournament() {
         val active = tournament
         if (active == null || active.isComplete || active.participants.any { id -> products.none { it.id == id } }) {
-            tournament = TournamentEngine.create(products.map { it.id })
+            tournament = null
         }
         page = "tournament"
         persist()
@@ -132,8 +157,12 @@ private fun WantMatchApp(repository: WantMatchRepository) {
                         onBack = { page = "home" },
                         onChoose = ::chooseTournamentWinner,
                         onUndo = ::undoTournamentChoice,
-                        onNew = {
-                            tournament = TournamentEngine.create(products.map { it.id })
+                        onNew = { mode, rounds ->
+                            tournament = TournamentEngine.create(
+                                productIds = products.map { it.id },
+                                mode = mode,
+                                customRounds = rounds
+                            )
                             persist()
                         }
                     )
@@ -168,11 +197,87 @@ private fun WantMatchApp(repository: WantMatchRepository) {
                         onHistory = { page = "history" },
                         onSettings = { page = "settings" },
                         onEdit = { editingId = it.id; page = "form" },
-                        onDelete = { deleteTarget = it }
+                        onDelete = { deleteTarget = it },
+                        onImport = { importLauncher.launch(arrayOf("*/*")) }
                     )
                 }
             }
         }
+    }
+
+    val imported = pendingImport
+    if (imported != null) {
+        AlertDialog(
+            onDismissRequest = { pendingImport = null },
+            title = { Text("Імпорт товарів") },
+            text = {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState())
+                        .heightIn(max = 300.dp)
+                ) {
+                    Text("Буде додано товарів: ${imported.size}")
+                    Spacer(Modifier.height(10.dp))
+                    imported.take(15).forEachIndexed { index, product ->
+                        Text(
+                            "${index + 1}. ${product.name}" +
+                                if (product.price.isNotBlank()) " · ${product.price} грн" else ""
+                        )
+                        if (product.note.isNotBlank()) {
+                            Text(
+                                product.note,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    if (imported.size > 15) {
+                        Text("…і ще ${imported.size - 15} товарів")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val maxExistingId = products.maxOfOrNull { it.id } ?: 0L
+                    require(maxExistingId <= Long.MAX_VALUE - imported.size - 1) {
+                        "Не вдалося створити унікальні ID товарів."
+                    }
+
+                    var nextId = maxOf(System.currentTimeMillis(), maxExistingId + 1L)
+
+                    val newProducts = imported.map { item ->
+                        Product(
+                            id = nextId++,
+                            name = item.name,
+                            price = item.price,
+                            note = item.note
+                        )
+                    }
+                    products.addAll(newProducts)
+                    pendingImport = null
+                    persist()
+                }) { Text("Імпортувати") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingImport = null }) {
+                    Text("Скасувати")
+                }
+            }
+        )
+    }
+
+    val error = importError
+    if (error != null) {
+        AlertDialog(
+            onDismissRequest = { importError = null },
+            title = { Text("Помилка імпорту") },
+            text = { Text(error) },
+            confirmButton = {
+                TextButton(onClick = { importError = null }) {
+                    Text("Зрозуміло")
+                }
+            }
+        )
     }
 
     val target = deleteTarget
@@ -199,7 +304,8 @@ private fun WantMatchApp(repository: WantMatchRepository) {
 private fun HomePage(
     products: List<Product>, activeTournament: TournamentState?, onAdd: () -> Unit,
     onTournament: () -> Unit, onRanking: () -> Unit, onHistory: () -> Unit,
-    onSettings: () -> Unit, onEdit: (Product) -> Unit, onDelete: (Product) -> Unit
+    onSettings: () -> Unit, onEdit: (Product) -> Unit, onDelete: (Product) -> Unit,
+    onImport: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -228,6 +334,13 @@ private fun HomePage(
             Text("Турнір не завершено · раунд ${activeTournament.currentRound + 1}",
                 color = MaterialTheme.colorScheme.primary, fontSize = 12.sp,
                 modifier = Modifier.padding(top = 5.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = onImport,
+            modifier = Modifier.fillMaxWidth().height(48.dp)
+        ) {
+            Text("Імпортувати товари з JSON")
         }
         Spacer(Modifier.height(18.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -304,80 +417,278 @@ private fun ProductForm(product: Product?, onBack: () -> Unit, onSave: (String, 
 @Composable
 private fun TournamentPage(
     state: TournamentState?, products: List<Product>, onBack: () -> Unit,
-    onChoose: (Long) -> Unit, onUndo: () -> Unit, onNew: () -> Unit
+    onChoose: (Long) -> Unit, onUndo: () -> Unit,
+    onNew: (TournamentMode, Int?) -> Unit
 ) {
     val productMap = products.associateBy { it.id }
-    val currentMatch = state?.let { active ->
-        if (active.isComplete) null
-        else active.rounds.getOrNull(active.currentRound)?.getOrNull(active.currentMatch)
+    val currentMatch = state?.let {
+        if (it.isComplete) null
+        else it.rounds.getOrNull(it.currentRound)?.getOrNull(it.currentMatch)
     }
-    val totalRounds = state?.let { ceil(log2(it.participants.size.toDouble())).toInt().coerceAtLeast(1) } ?: 1
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { BackButton(onBack); Text("Турнірна сітка", fontSize = 29.sp, fontWeight = FontWeight.Black) }
-        if (state == null) {
-            item { Text("Не вдалося створити турнір. Додай щонайменше два товари.") }
-        } else if (state.isComplete) {
-            val champion = state.championId?.let(productMap::get)
+    val maximumRounds = ceil(log2(products.size.coerceAtLeast(2).toDouble())).toInt().coerceAtLeast(1)
+    var selectedMode by remember { mutableStateOf(TournamentMode.CLASSIC) }
+    var selectedRounds by remember { mutableStateOf(1) }
+
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            BackButton(onBack)
+            Text("Турнірна сітка", fontSize = 29.sp, fontWeight = FontWeight.Black)
+        }
+
+        if (state == null || state.isComplete) {
+            if (state?.isComplete == true) {
+                val finalists = state.finalistIds.mapNotNull(productMap::get)
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer
+                        ),
+                        shape = RoundedCornerShape(22.dp)
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.EmojiEvents, null,
+                                modifier = Modifier.size(48.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            if (state.championId != null) {
+                                val champion = productMap[state.championId]
+                                Text("ЧЕМПІОН ТУРНІРУ", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    champion?.name ?: "Товар видалено",
+                                    fontSize = 25.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                                champion?.price?.takeIf { it.isNotBlank() }?.let {
+                                    Text("$it грн")
+                                }
+                            } else {
+                                Text("ФІНАЛІСТИ ТУРНІРУ", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                finalists.forEach {
+                                    Text(it.name, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            Text("Учасників: ${state.participants.size}")
+                            Text(
+                                when (state.mode) {
+                                    TournamentMode.CLASSIC -> "Класичний режим"
+                                    TournamentMode.QUICK -> "Швидкий режим · 1 раунд"
+                                    TournamentMode.CUSTOM -> "Кастомний режим · ${state.maxRounds} раундів"
+                                }
+                            )
+                        }
+                    }
+                }
+            } else {
+                item {
+                    Text(
+                        "Обери формат змагання для своїх товарів.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), shape = RoundedCornerShape(22.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.EmojiEvents, null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
-                        Text("ЧЕМПІОН ТУРНІРУ", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        Text(champion?.name ?: "Товар видалено", fontSize = 25.sp, fontWeight = FontWeight.Black)
-                        champion?.price?.takeIf { it.isNotBlank() }?.let { Text("$it грн") }
-                        Text("Учасників: ${state.participants.size}", color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text("РЕЖИМ ТУРНІРУ", fontWeight = FontWeight.Black, fontSize = 15.sp)
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    listOf(
+                        TournamentMode.CLASSIC to ("Класичний" to "Повна сітка до одного чемпіона."),
+                        TournamentMode.QUICK to ("Швидкий" to "Один раунд. Переможці пар стають фіналістами."),
+                        TournamentMode.CUSTOM to ("Кастомний" to "Самостійно обери кількість раундів.")
+                    ).forEach { (mode, details) ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                selectedMode = mode
+                            },
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (selectedMode == mode)
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                else MaterialTheme.colorScheme.surfaceVariant
+                            )
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                                Text(details.first, fontWeight = FontWeight.Bold)
+                                Text(
+                                    details.second,
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
             }
-            item { Button(onClick = onNew, modifier = Modifier.fillMaxWidth().height(52.dp), enabled = products.size >= 2) { Text("Новий турнір") } }
-        } else {
-            item {
-                val roundMatches = state.rounds.getOrNull(state.currentRound).orEmpty()
-                val roundTitle = when (roundMatches.size) {
-                    1 -> "Фінал"
-                    2 -> "Півфінал"
-                    4 -> "Чвертьфінал"
-                    else -> "Раунд ${state.currentRound + 1}"
+
+            if (selectedMode == TournamentMode.CUSTOM) {
+                item {
+                    Text("КІЛЬКІСТЬ РАУНДІВ", fontWeight = FontWeight.Bold)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { selectedRounds = (selectedRounds - 1).coerceAtLeast(1) },
+                            enabled = selectedRounds > 1
+                        ) { Text("−") }
+
+                        Text(
+                            "$selectedRounds із $maximumRounds",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        OutlinedButton(
+                            onClick = {
+                                selectedRounds = (selectedRounds + 1).coerceAtMost(maximumRounds)
+                            },
+                            enabled = selectedRounds < maximumRounds
+                        ) { Text("+") }
+                    }
+                    Text(
+                        "Після останнього раунду всі переможці пар стануть фіналістами.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                Text("$roundTitle · раунд ${state.currentRound + 1} із $totalRounds", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                Text("Матч ${state.currentMatch + 1} із ${roundMatches.size} · обери переможця", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            item {
+                Button(
+                    onClick = {
+                        onNew(
+                            selectedMode,
+                            if (selectedMode == TournamentMode.CUSTOM) selectedRounds else null
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    enabled = products.size >= 2
+                ) {
+                    Text(if (state == null) "Почати турнір" else "Новий турнір")
+                }
+                if (products.size < 2) {
+                    Text("Додай щонайменше два товари.", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        } else {
+            val roundMatches = state.rounds.getOrNull(state.currentRound).orEmpty()
+            val totalRounds = state.maxRounds ?: maximumRounds
+            val roundTitle = when (roundMatches.size) {
+                1 -> "Фінал"
+                2 -> "Півфінал"
+                4 -> "Чвертьфінал"
+                else -> "Раунд ${state.currentRound + 1}"
+            }
+
+            item {
+                Text(
+                    "$roundTitle · раунд ${state.currentRound + 1} із $totalRounds",
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "Матч ${state.currentMatch + 1} із ${roundMatches.size} · обери переможця",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 LinearProgressIndicator(
-                    progress = (state.decisions.size.toFloat() / (state.participants.size - 1).coerceAtLeast(1)).coerceIn(0f, 1f),
+                    progress = (
+                        state.decisions.size.toFloat() /
+                            (state.participants.size - 1).coerceAtLeast(1)
+                        ).coerceIn(0f, 1f),
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                 )
+                Text(
+                    when (state.mode) {
+                        TournamentMode.CLASSIC -> "Класичний режим"
+                        TournamentMode.QUICK -> "Швидкий режим"
+                        TournamentMode.CUSTOM -> "Кастомний режим · ${state.maxRounds} раундів"
+                    },
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
+
             val a = currentMatch?.aId?.let(productMap::get)
             val b = currentMatch?.bId?.let(productMap::get)
+
             if (a != null && b != null) {
                 item { TournamentChoiceCard(a, "A") { onChoose(a.id) } }
-                item { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Text("VS", color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Black) } }
+                item {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text("VS", color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Black)
+                    }
+                }
                 item { TournamentChoiceCard(b, "B") { onChoose(b.id) } }
             } else {
-                item { Text("Не вдалося знайти товари цього матчу. Повернись на головний екран і перевір список товарів.", color = MaterialTheme.colorScheme.error) }
+                item {
+                    Text(
+                        "Не вдалося знайти товари цього матчу. Перевір список товарів.",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
             }
+
             item {
-                OutlinedButton(onClick = onUndo, enabled = state.decisions.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = onUndo,
+                    enabled = state.decisions.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Text("Скасувати попередній вибір")
                 }
             }
         }
+
         if (state != null) {
-            item { Text("ТУРНІРНА СІТКА", fontWeight = FontWeight.Black, fontSize = 16.sp, modifier = Modifier.padding(top = 12.dp)) }
+            item {
+                Text(
+                    "ТУРНІРНА СІТКА",
+                    fontWeight = FontWeight.Black,
+                    fontSize = 16.sp,
+                    modifier = Modifier.padding(top = 12.dp)
+                )
+            }
             items(state.rounds.size) { roundIndex ->
                 val round = state.rounds[roundIndex]
-                val title = when (round.size) { 1 -> "Фінал"; 2 -> "Півфінал"; 4 -> "Чвертьфінал"; else -> "Раунд ${roundIndex + 1}" }
+                val title = when (round.size) {
+                    1 -> "Фінал"
+                    2 -> "Півфінал"
+                    4 -> "Чвертьфінал"
+                    else -> "Раунд ${roundIndex + 1}"
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     round.forEachIndexed { matchIndex, match ->
                         val first = productMap[match.aId]?.name ?: "Видалений товар"
-                        val second = match.bId?.let { productMap[it]?.name ?: "Видалений товар" } ?: "Вільний прохід"
-                        val winner = match.winnerId?.let { productMap[it]?.name ?: "Видалений товар" }
-                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                        val second = match.bId?.let {
+                            productMap[it]?.name ?: "Видалений товар"
+                        } ?: "Вільний прохід"
+                        val winner = match.winnerId?.let {
+                            productMap[it]?.name ?: "Видалений товар"
+                        }
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                            )
+                        ) {
                             Column(Modifier.fillMaxWidth().padding(11.dp)) {
                                 Text("${matchIndex + 1}. $first  ×  $second", fontSize = 13.sp)
-                                Text(winner?.let { "Переможець: $it" } ?: "Очікує матчу", fontSize = 12.sp,
-                                    color = if (winner != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = if (winner != null) FontWeight.SemiBold else FontWeight.Normal)
+                                Text(
+                                    winner?.let { "Переможець: $it" } ?: "Очікує матчу",
+                                    fontSize = 12.sp,
+                                    color = if (winner != null)
+                                        MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = if (winner != null)
+                                        FontWeight.SemiBold
+                                    else FontWeight.Normal
+                                )
                             }
                         }
                     }

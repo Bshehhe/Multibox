@@ -69,6 +69,8 @@ class WantMatchRepository(private val preferences: SharedPreferences) {
         .put("currentMatch", t.currentMatch)
         .put("championId", t.championId ?: JSONObject.NULL)
         .put("createdAt", t.createdAt)
+        .put("mode", t.mode.name)
+        .put("maxRounds", t.maxRounds ?: JSONObject.NULL)
         .put("decisions", JSONArray().apply {
             t.decisions.forEach { d ->
                 put(JSONObject().put("roundIndex", d.roundIndex)
@@ -100,7 +102,12 @@ class WantMatchRepository(private val preferences: SharedPreferences) {
             currentRound = o.optInt("currentRound").coerceIn(0, rounds.lastIndex),
             currentMatch = o.optInt("currentMatch").coerceAtLeast(0),
             championId = o.opt("championId").takeUnless { it == null || it == JSONObject.NULL }?.toString()?.toLongOrNull(),
-            createdAt = o.optLong("createdAt"), decisions = decisions
+            createdAt = o.optLong("createdAt"),
+            decisions = decisions,
+            mode = runCatching {
+                TournamentMode.valueOf(o.optString("mode", "CLASSIC"))
+            }.getOrDefault(TournamentMode.CLASSIC),
+            maxRounds = if (o.isNull("maxRounds")) null else o.optInt("maxRounds").coerceAtLeast(1)
         )
     }.getOrNull()
 
